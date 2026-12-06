@@ -41,6 +41,9 @@ func (b *Bot) PlayEntry(id uint64) error {
 	if _, err := b.queue.JumpToID(id); err != nil {
 		return fmt.Errorf("play: %w", err)
 	}
+	if b.resumeIfPausedHere() {
+		return nil
+	}
 	b.startCurrent()
 	return nil
 }

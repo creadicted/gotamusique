@@ -213,6 +213,23 @@ func (b *Bot) captureResume() {
 	}
 }
 
+// resumeIfPausedHere resumes instead of restarting when the bot is paused on the
+// queue's current item and a position was saved for it: asking to play the track
+// that is already paused continues it where it stopped. It reports whether it did.
+func (b *Bot) resumeIfPausedHere() bool {
+	if !b.IsPaused() {
+		return false
+	}
+	cur := b.queue.Current()
+	if cur == nil {
+		return false
+	}
+	if _, ok := b.resume.peek(cur); !ok {
+		return false
+	}
+	return b.Resume()
+}
+
 // endPause clears the pause state and any saved position: a control that picks
 // what plays next (play, skip, stop, clear) must not leave a stale seek behind.
 func (b *Bot) endPause() {

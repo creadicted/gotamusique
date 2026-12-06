@@ -222,7 +222,7 @@ func TestRememberPosition_onlySeekableItems(t *testing.T) {
 
 func TestControlsDropSavedPosition(t *testing.T) {
 	for name, act := range map[string]func(*Bot){
-		"play":  func(b *Bot) { b.Play(0) },
+		"play":  func(b *Bot) { b.Play(1) }, // a different entry, not the paused one
 		"skip":  func(b *Bot) { b.Skip() },
 		"stop":  func(b *Bot) { b.Stop() },
 		"clear": func(b *Bot) { b.Clear() },
@@ -230,11 +230,32 @@ func TestControlsDropSavedPosition(t *testing.T) {
 		b := pauseBot(t, false)
 		f := &seekItem{mockItem{"f"}}
 		b.Enqueue(f)
+		b.Enqueue(&mockItem{"g"})
 		b.Pause()
 		b.rememberPosition(f, time.Minute)
 		act(b)
 		if _, ok := b.resume.take(f); ok {
 			t.Errorf("%s left a stale resume position", name)
+		}
+	}
+}
+
+func TestPlayOfPausedCurrentItemResumes(t *testing.T) {
+	for name, act := range map[string]func(*Bot){
+		"play":      func(b *Bot) { b.Play(0) },
+		"playEntry": func(b *Bot) { b.PlayEntry(b.queue.Snapshot().IDs[0]) },
+	} {
+		b := pauseBot(t, false)
+		f := &seekItem{mockItem{"f"}}
+		b.Enqueue(f)
+		b.Pause()
+		b.rememberPosition(f, time.Hour)
+		act(b)
+		if b.IsPaused() {
+			t.Errorf("%s: still paused", name)
+		}
+		if at, ok := b.resume.take(f); !ok || at != time.Hour {
+			t.Errorf("%s: resume point = %v,%v; want 1h,true", name, at, ok)
 		}
 	}
 }
