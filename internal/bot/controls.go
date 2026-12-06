@@ -18,6 +18,9 @@ func (b *Bot) Play(index int) error {
 	if err := b.queue.JumpTo(index); err != nil {
 		return fmt.Errorf("play: %w", err)
 	}
+	if b.resumeIfPausedHere() {
+		return nil
+	}
 	b.startCurrent()
 	return nil
 }
