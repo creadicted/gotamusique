@@ -1,14 +1,26 @@
 name: Release
 
+# Runs when a tag is pushed by hand, and is called by auto-release.yml when a push to master changes VERSION.
 on:
   push:
     tags: ['v*']
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag to release (e.g. v0.7.0)
+        required: true
+        type: string
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-go@v7
         with:
@@ -20,7 +32,7 @@ jobs:
       - name: Build binary
         run: |
           CGO_ENABLED=1 GOOS=linux GOARCH=amd64 \
-            go build -ldflags "-X github.com/konradk/gotamusique/internal/version.Version=${GITHUB_REF_NAME#v}" \
+            go build -ldflags "-X github.com/konradk/gotamusique/internal/version.Version=${TAG#v}" \
             -o gotamusique-linux-amd64 ./cmd/gotamusique
 
       - name: Upload binary artifact
@@ -37,6 +49,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -56,8 +70,8 @@ jobs:
           flavor: |
             latest=auto
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
 
       - name: Build and push
         uses: docker/build-push-action@v7
@@ -84,6 +98,7 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ env.TAG }}
           files: gotamusique-linux-amd64
-          prerelease: ${{ contains(github.ref, '-') }}
+          prerelease: ${{ contains(env.TAG, '-') }}
           generate_release_notes: true

@@ -1,0 +1,53 @@
+name: Auto release
+
+# When a push to master changes VERSION, tag it (vX.Y.Z) and publish the release through release.yml.
+# A tag pushed with the workflow token does not start other workflows, so release.yml is called directly.
+# Run it by hand (Actions, Auto release, Run workflow) to publish the current VERSION if its tag is missing.
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to push the tag
+    outputs:
+      tag: ${{ steps.decide.outputs.tag }}
+      publish: ${{ steps.decide.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # history for the VERSION diff, and all tags
+      - name: Did VERSION change, and is the release still missing?
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: scripts/release-check.sh
+      - name: Tag the release
+        if: steps.decide.outputs.publish == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${{ steps.decide.outputs.tag }}" -m "Release ${{ steps.decide.outputs.version }}" "$GITHUB_SHA"
+          git push origin "${{ steps.decide.outputs.tag }}"
+
+  release:
+    needs: check
+    if: needs.check.outputs.publish == 'true'
+    permissions:
+      contents: write # creates the GitHub Release
+      packages: write # pushes the image to GHCR
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.check.outputs.tag }}
